@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Feed — Live Stream</title>
+  <style>
+    :root {
+      --bg: #0b0d14;
+      --panel: #141824;
+      --panel-2: #1c2233;
+      --text: #f3f5f9;
+      --muted: #98a2b3;
+      --accent: #e11d48;
+      --accent-2: #3b82f6;
+      --border: rgba(255, 255, 255, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 24px;
+      background: rgba(20, 24, 36, 0.92);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(10px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #fff;
+      animation: pulse 1.4s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .channel-name {
+      font-size: 18px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      margin-left: auto;
+    }
+
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .brand-top-logo {
+      height: 36px;
+      width: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .badge {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 20px;
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 20px 24px;
+    }
+
+    @media (max-width: 1024px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .player-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+
+    .video-wrap {
+      position: relative;
+      background: #000;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* Dual A/B video decks for zero-delay transitions */
+    .video-deck,
+    .yt-fallback-frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      object-fit: contain;
+      opacity: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .video-deck.is-active,
+    .yt-fallback-frame.is-active {
+      opacity: 1;
+      z-index: 1;
+    }
+
+    .yt-fallback-frame {
+      border: none;
+    }
+
+    .video-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 26px;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    /* Burned-in broadcast watermark row */
+    .overlay-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      opacity: 0.65;
+      mix-blend-mode: screen;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .overlay-movie-name {
+      font-size: clamp(11px, 1.15vw, 15px);
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.85);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+      max-width: 58%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .channel-watermark {
+      height: clamp(28px, 3.6vw, 44px);
+      width: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+      margin-left: auto;
+    }
+
+    /* Bottom controls auto-hide when idle */
+    .overlay-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 28px 26px 14px;
+      margin: 0 -26px -20px;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0.35) 60%, transparent 100%);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .video-wrap:hover .overlay-bottom,
+    .video-wrap.show-controls .overlay-bottom {
+      opacity: 1;
+    }
+
+    .overlay-controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      font-family: inherit;
+      font-weight: 600;
+      border-radius: 8px;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.98); }
+
+    .btn-control {
+      background: rgba(20, 24, 36, 0.85);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 7px 13px;
+      font-size: 12px;
+      backdrop-filter: blur(6px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      padding: 7px 13px;
+      font-size: 12px;
+    }
+
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    .progress-bar-bg {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.4s linear;
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #e2e8f0;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    .now-info {
+      padding: 18px 20px;
+    }
+
+    .now-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .now-title {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .now-sub {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 6px;
+    }
+
+    .schedule-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 105px);
+    }
+
+    .schedule-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .schedule-header h2 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .schedule-list {
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .schedule-item {
+      display: grid;
+      grid-template-columns: 108px 1fr;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 10px;
+      background: var(--panel-2);
+      border: 1px solid transparent;
+    }
+
+    .schedule-item.is-live {
+      border-color: var(--accent);
+      background: rgba(225, 29, 72, 0.1);
+    }
+
+    .thumb {
+      width: 108px;
+      height: 62px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #0d101a;
+    }
+
+    .item-meta {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 0;
+    }
+
+    .item-time {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent-2);
+      margin-bottom: 3px;
+    }
+
+    .schedule-item.is-live .item-time {
+      color: #fb7185;
+    }
+
+    .item-title {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .status-banner {
+      padding: 10px 16px;
+      background: rgba(59, 130, 246, 0.12);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: #bfdbfe;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .loading-screen {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 13, 20, 0.92);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 6;
+      text-align: center;
+      padding: 20px;
+      font-size: 15px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="live-pill"><span class="live-dot"></span> LIVE</span>
+      <span class="channel-name" id="channelTitle">Loading...</span>
+    </div>
+    <div class="topbar-right">
+      <div class="meta-badges">
+        <span class="badge" id="blockBadge">Program: --</span>
+        <span class="badge" id="engineBadge">Engine: Proxy</span>
+        <a id="adminLink" href="admin.html" style="text-decoration:none;">
+          <button class="btn-secondary" type="button">Edit in Admin</button>
+        </a>
+      </div>
+      <img
+        id="topBrandLogo"
+        src="https://58fb72yp7t.ucarecd.net/32e79398-f1c3-4121-9470-1a1527bfb301/ocoredigitalfeedlogov5.svg"
+        alt="Channel Logo"
+        class="brand-top-logo"
+      />
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Main Video Player -->
+    <section class="player-card">
+      <div class="video-wrap show-controls" id="videoWrap">
+        <!-- Dual Video Decks for Zero-Delay Preloading & Transition -->
+        <video id="videoDeckA" class="video-deck is-active" playsinline muted autoplay></video>
+        <video id="videoDeckB" class="video-deck" playsinline muted></video>
+        <!-- Automatic Fallback YouTube NoCookie IFrame -->
+        <div id="ytFallbackContainer" class="yt-fallback-frame"></div>
+
+        <div class="loading-screen" id="loadingOverlay">
+          <div id="loadingText">Connecting to Digital Feed...</div>
+        </div>
+
+        <div class="video-overlay">
+          <div class="overlay-top">
+            <div id="overlayMovieName" class="overlay-movie-name">Loading...</div>
+            <img
+              id="watermarkLogo"
+              src="https://58fb72yp7t.ucarecd.net/32e79398-f1c3-4121-9470-1a1527bfb301/ocoredigitalfeedlogov5.svg"
+              alt="Channel Logo"
+              class="channel-watermark"
+            />
+          </div>
+
+          <div class="overlay-bottom">
+            <div class="overlay-controls">
+              <button class="btn-primary" id="muteBtn">Unmute Audio</button>
+              <button class="btn-control" id="syncBtn">Sync to Live</button>
+              <button class="btn-control" id="fullscreenBtn">Fullscreen</button>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="progressFill"></div>
+            </div>
+            <div class="time-row">
+              <span id="elapsedLabel">00:00:00</span>
+              <span id="broadcastWindowLabel">--:-- - --:--</span>
+              <span id="durationLabel">00:00:00</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="now-info">
+        <div class="now-header">
+          <h1 class="now-title" id="nowTitle">Loading Feed...</h1>
+          <span class="badge" id="nowClock">--:--:--</span>
+        </div>
+        <div class="now-sub" id="nowSub">Fetching broadcast schedule...</div>
+      </div>
+    </section>
+
+    <!-- Up Next Schedule -->
+    <aside class="schedule-card">
+      <div class="schedule-header">
+        <h2>UP NEXT SCHEDULE</h2>
+        <span class="badge" id="queueCount">0 items</span>
+      </div>
+      <div class="status-banner">
+        <span id="statusText">Synchronizing broadcast clock...</span>
+      </div>
+      <div class="schedule-list" id="scheduleList"></div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBjeUSAmhtANyIPMTK2j-x-APGOYD3D-6g",
+      authDomain: "internal-systems-46728.firebaseapp.com",
+      projectId: "internal-systems-46728",
+      storageBucket: "internal-systems-46728.firebasestorage.app",
+      messagingSenderId: "172177452674",
+      appId: "1:172177452674:web:155a2417da5531dd7ece9b",
+      measurementId: "G-Y87B8VRQ1N"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const CHANNEL_ID = urlParams.get("c") || urlParams.get("channel") || "star-gold-thrills";
+
+    // DOM
+    const videoWrap = document.getElementById("videoWrap");
+    const deckA = document.getElementById("videoDeckA");
+    const deckB = document.getElementById("videoDeckB");
+    const ytFallbackContainer = document.getElementById("ytFallbackContainer");
+    const loadingOverlay = document.getElementById("loadingOverlay");
+    const loadingText = document.getElementById("loadingText");
+    const channelTitle = document.getElementById("channelTitle");
+    const topBrandLogo = document.getElementById("topBrandLogo");
+    const watermarkLogo = document.getElementById("watermarkLogo");
+    const blockBadge = document.getElementById("blockBadge");
+    const engineBadge = document.getElementById("engineBadge");
+    const adminLink = document.getElementById("adminLink");
+    const overlayMovieName = document.getElementById("overlayMovieName");
+    const nowTitle = document.getElementById("nowTitle");
+    const nowSub = document.getElementById("nowSub");
+    const nowClock = document.getElementById("nowClock");
+    const statusText = document.getElementById("statusText");
+    const scheduleList = document.getElementById("scheduleList");
+    const queueCount = document.getElementById("queueCount");
+    const progressFill = document.getElementById("progressFill");
+    const elapsedLabel = document.getElementById("elapsedLabel");
+    const durationLabel = document.getElementById("durationLabel");
+    const broadcastWindowLabel = document.getElementById("broadcastWindowLabel");
+    const muteBtn = document.getElementById("muteBtn");
+    const syncBtn = document.getElementById("syncBtn");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+
+    adminLink.href = `admin.html?c=${encodeURIComponent(CHANNEL_ID)}`;
+
+    // State
+    let channelData = null;
+    let timeline = [];
+    let currentSlot = null;
+    let activeDeck = deckA;
+    let standbyDeck = deckB;
+    let hlsA = null;
+    let hlsB = null;
+    let isMuted = true;
+    let preloadedSlotId = null;
+    let preloadedResolved = null;
+    let isPreloading = false;
+    let ytApiReady = false;
+    let ytPlayer = null;
+    let usingFallbackPlayer = false;
+    let tickInterval = null;
+    let controlsHideTimer = null;
+
+    const streamCache = new Map(); // videoId -> { url, type: "hls" | "mp4", source }
+
+    // ---------- Controls Auto-Hide ----------
+    function revealControlsTemporarily() {
+      videoWrap.classList.add("show-controls");
+      clearTimeout(controlsHideTimer);
+      controlsHideTimer = setTimeout(() => {
+        videoWrap.classList.remove("show-controls");
+      }, 3000);
+    }
+
+    ["mousemove", "touchstart", "mouseenter"].forEach((evt) => {
+      videoWrap.addEventListener(evt, revealControlsTemporarily, { passive: true });
+    });
+    revealControlsTemporarily();
+
+    // ---------- Time & Seeded Shuffle Helpers ----------
+    function formatHMS(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    }
+
+    function formatClock(ms) {
+      return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function formatRelativeStart(startMs, nowMs) {
+      const diffMin = Math.max(0, Math.round((startMs - nowMs) / 60000));
+      if (diffMin < 1) return "Starting soon";
+      if (diffMin < 60) return `Starts in ${diffMin}m`;
+      const h = Math.floor(diffMin / 60);
+      const m = diffMin % 60;
+      return `Starts in ${h}h ${m}m`;
+    }
+
+    function hashString(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // Deterministic seeded shuffle so every viewer sees the exact same order at the same time
+    function seededShuffle(items, seedStr) {
+      const copy = [...items];
+      const rng = mulberry32(hashString(seedStr));
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // ---------- Timeline Builder (Daily & Anchor Modes) ----------
+    function orderBlockVideos(block, seedKey) {
+      const vids = block.videos || [];
+      if (vids.length === 0) return [];
+      const startIdx = Math.min(Math.max(0, Number(block.startIndex || 0)), vids.length - 1);
+      const rotated = [...vids.slice(startIdx), ...vids.slice(0, startIdx)];
+
+      if (block.orderMode === "shuffle" && rotated.length > 1) {
+        // Keep chosen Start Video first on cycle 0, shuffle the rest deterministically
+        const first = rotated[0];
+        const rest = seededShuffle(rotated.slice(1), seedKey);
+        return [first, ...rest];
+      }
+      return rotated;
+    }
+
+    function buildDailyTimeline(blocks, nowMs) {
+      const validBlocks = blocks.filter((b) => Array.isArray(b.videos) && b.videos.length > 0);
+      if (validBlocks.length === 0) return [];
+
+      const sorted = [...validBlocks].sort((a, b) => (a.startTime || "00:00").localeCompare(b.startTime || "00:00"));
+      const baseDate = new Date(nowMs);
+      baseDate.setHours(0, 0, 0, 0);
+
+      // Build windows covering yesterday, today, and tomorrow so transitions are seamless across midnight
+      const windows = [];
+      for (let dayOffset = -1; dayOffset <= 1; dayOffset++) {
+        const dayDate = new Date(baseDate);
+        dayDate.setDate(dayDate.getDate() + dayOffset);
+        const dayKey = `${dayDate.getFullYear()}-${dayDate.getMonth() + 1}-${dayDate.getDate()}`;
+
+        for (const blk of sorted) {
+          const [hh, mm] = (blk.startTime || "00:00").split(":").map(Number);
+          const startMs = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), hh || 0, mm || 0, 0, 0).getTime();
+          windows.push({ block: blk, startMs, dayKey });
+        }
+      }
+
+      windows.sort((a, b) => a.startMs - b.startMs);
+
+      const slots = [];
+      const horizonMs = nowMs + 12 * 3600 * 1000;
+
+      for (let w = 0; w < windows.length; w++) {
+        const win = windows[w];
+        const nextWinStart = w < windows.length - 1 ? windows[w + 1].startMs : win.startMs + 24 * 3600 * 1000;
+
+        if (nextWinStart <= nowMs - 3600 * 1000 || win.startMs > horizonMs) continue;
+
+        let cursor = win.startMs;
+        let cycle = 0;
+
+        while (cursor < nextWinStart && cursor < horizonMs) {
+          const ordered =
+            cycle === 0
+              ? orderBlockVideos(win.block, `${win.dayKey}_${CHANNEL_ID}_${win.block.blockId}_0`)
+              : seededShuffle(win.block.videos, `${win.dayKey}_${CHANNEL_ID}_${win.block.blockId}_${cycle}`);
+
+          for (let i = 0; i < ordered.length; i++) {
+            const v = ordered[i];
+            const initialOffset =
+              cycle === 0 && i === 0
+                ? Math.min(Number(win.block.startOffsetSec || 0), Math.max(0, v.durationSec - 1))
+                : 0;
+            const playDurationSec = Math.max(1, v.durationSec - initialOffset);
+            const slotStartMs = cursor;
+            const naturalEndMs = slotStartMs + playDurationSec * 1000;
+            const slotEndMs = Math.min(naturalEndMs, nextWinStart);
+
+            if (slotEndMs > slotStartMs) {
+              slots.push({
+                slotId: `${win.block.blockId}_${v.videoId}_${slotStartMs}`,
+                blockTitle: win.block.title || win.block.playlistTitle || "Scheduled Feed",
+                videoId: v.videoId,
+                title: v.title,
+                thumbnail: v.thumbnail,
+                durationSec: v.durationSec,
+                initialOffset,
+                startTime: slotStartMs,
+                endTime: slotEndMs
+              });
+            }
+
+            cursor = naturalEndMs;
+            if (cursor >= nextWinStart || cursor >= horizonMs) break;
+          }
+
+          cycle++;
+          if (win.block.loop === false) break;
+        }
+      }
+
+      return slots.filter((s) => s.endTime > nowMs);
+    }
+
+    function buildAnchorTimeline(blocks, anchorStartMs, nowMs) {
+      const validBlocks = blocks.filter((b) => Array.isArray(b.videos) && b.videos.length > 0);
+      if (validBlocks.length === 0) return [];
+
+      // Build one full cycle across all blocks
+      const cycleItems = [];
+      for (const blk of validBlocks) {
+        const ordered = orderBlockVideos(blk, `anchor_${CHANNEL_ID}_${blk.blockId}`);
+        ordered.forEach((v, idx) => {
+          const initialOffset =
+            idx === 0 ? Math.min(Number(blk.startOffsetSec || 0), Math.max(0, v.durationSec - 1)) : 0;
+          const playDurationSec = Math.max(1, v.durationSec - initialOffset);
+          cycleItems.push({
+            blockId: blk.blockId,
+            blockTitle: blk.title || blk.playlistTitle || "Feed",
+            videoId: v.videoId,
+            title: v.title,
+            thumbnail: v.thumbnail,
+            durationSec: v.durationSec,
+            initialOffset,
+            playDurationSec
+          });
+        });
+      }
+
+      const cycleDurationMs = cycleItems.reduce((acc, it) => acc + it.playDurationSec * 1000, 0);
+      if (cycleDurationMs <= 0) return [];
+
+      const safeAnchor = anchorStartMs <= nowMs ? anchorStartMs : nowMs;
+      const elapsedMs = nowMs - safeAnchor;
+      const currentCycleIndex = Math.floor(elapsedMs / cycleDurationMs);
+      let cursor = safeAnchor + currentCycleIndex * cycleDurationMs;
+
+      const slots = [];
+      const horizonMs = nowMs + 12 * 3600 * 1000;
+
+      while (cursor < horizonMs) {
+        for (const it of cycleItems) {
+          const slotStartMs = cursor;
+          const slotEndMs = slotStartMs + it.playDurationSec * 1000;
+          if (slotEndMs > nowMs) {
+            slots.push({
+              slotId: `${it.blockId}_${it.videoId}_${slotStartMs}`,
+              blockTitle: it.blockTitle,
+              videoId: it.videoId,
+              title: it.title,
+              thumbnail: it.thumbnail,
+              durationSec: it.durationSec,
+              initialOffset: it.initialOffset,
+              startTime: slotStartMs,
+              endTime: slotEndMs
+            });
+          }
+          cursor = slotEndMs;
+          if (cursor >= horizonMs) break;
+        }
+      }
+
+      return slots;
+    }
+
+    function generateTimeline(nowMs = Date.now()) {
+      const blocks = channelData?.PlaylistBlocks || [];
+      if (channelData?.ScheduleMode === "anchor") {
+        return buildAnchorTimeline(blocks, Number(channelData.AnchorStartTime || nowMs), nowMs);
+      }
+      return buildDailyTimeline(blocks, nowMs);
+    }
+
+    // ---------- Ad-Free Proxy Stream Resolver ----------
+    async function fetchWithTimeout(url, timeoutMs = 4500) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function resolveProxyStream(videoId) {
+      if (streamCache.has(videoId)) return streamCache.get(videoId);
+
+      const proxyConfig = channelData?.ProxyConfig || {};
+      if (proxyConfig.mode === "nocookie") return null;
+
+      const proxies = Array.isArray(proxyConfig.proxies) && proxyConfig.proxies.length > 0
+        ? proxyConfig.proxies
+        : ["https://pipedapi.kavin.rocks", "https://inv.nadeko.net", "https://invidious.nerdvpn.de"];
+
+      for (const rawBase of proxies) {
+        const base = rawBase.replace(/\/+$/, "");
+
+        // 1. Try Piped API format (/streams/{videoId})
+        try {
+          const data = await fetchWithTimeout(`${base}/streams/${encodeURIComponent(videoId)}`, 4500);
+          if (data?.hls) {
+            const resolved = { url: data.hls, type: "hls", source: base };
+            streamCache.set(videoId, resolved);
+            return resolved;
+          }
+          if (Array.isArray(data?.videoStreams)) {
+            const muxed = data.videoStreams
+              .filter((s) => s.videoOnly === false && s.url)
+              .sort((a, b) => parseInt(b.quality || "0", 10) - parseInt(a.quality || "0", 10));
+            if (muxed.length > 0) {
+              const resolved = { url: muxed[0].url, type: "mp4", source: base };
+              streamCache.set(videoId, resolved);
+              return resolved;
+            }
+          }
+        } catch (_) {}
+
+        // 2. Try Invidious API format (/api/v1/videos/{videoId})
+        try {
+          const data = await fetchWithTimeout(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, 4500);
+          if (data?.hlsUrl) {
+            const resolved = { url: data.hlsUrl, type: "hls", source: base };
+            streamCache.set(videoId, resolved);
+            return resolved;
+          }
+          if (Array.isArray(data?.formatStreams)) {
+            const mp4s = data.formatStreams
+              .filter((s) => s.url && (!s.type || s.type.includes("mp4")))
+              .sort((a, b) => parseInt(b.resolution || "0", 10) - parseInt(a.resolution || "0", 10));
+            if (mp4s.length > 0) {
+              const resolved = { url: mp4s[0].url, type: "mp4", source: base };
+              streamCache.set(videoId, resolved);
+              return resolved;
+            }
+          }
+        } catch (_) {}
+      }
+
+      return null;
+    }
+
+    // ---------- Dual-Deck Playback & Zero-Delay Preload ----------
+    function getHlsForDeck(deck) {
+      return deck === deckA ? hlsA : hlsB;
+    }
+
+    function setHlsForDeck(deck, instance) {
+      if (deck === deckA) hlsA = instance;
+      else hlsB = instance;
+    }
+
+    function destroyDeckHls(deck) {
+      const h = getHlsForDeck(deck);
+      if (h) {
+        h.destroy();
+        setHlsForDeck(deck, null);
+      }
+    }
+
+    function loadStreamIntoDeck(deck, resolved, seekSec, autoPlay) {
+      return new Promise((resolve) => {
+        destroyDeckHls(deck);
+        deck.muted = autoPlay ? isMuted : true;
+
+        const onReady = () => {
+          if (Number.isFinite(deck.duration) && seekSec < deck.duration) {
+            deck.currentTime = seekSec;
+          } else if (seekSec > 0) {
+            deck.currentTime = seekSec;
+          }
+          if (autoPlay) {
+            deck.play().catch(() => {
+              isMuted = true;
+              deck.muted = true;
+              muteBtn.textContent = "Unmute Audio";
+              deck.play().catch(() => {});
+            });
+          }
+          resolve();
+        };
+
+        deck.addEventListener("loadedmetadata", onReady, { once: true });
+
+        if (resolved.type === "hls" && window.Hls && Hls.isSupported()) {
+          const hls = new Hls({ maxBufferLength: 20 });
+          setHlsForDeck(deck, hls);
+          hls.loadSource(resolved.url);
+          hls.attachMedia(deck);
+        } else {
+          deck.src = resolved.url;
+          deck.load();
+        }
+      });
+    }
+
+    // YouTube NoCookie IFrame fallback (if all proxy endpoints are blocked/down)
+    function ensureYouTubeIframeAPI() {
+      return new Promise((resolve) => {
+        if (ytApiReady && window.YT?.Player) return resolve();
+        window.onYouTubeIframeAPIReady = () => {
+          ytApiReady = true;
+          resolve();
+        };
+        if (!document.getElementById("yt-iframe-api")) {
+          const s = document.createElement("script");
+          s.id = "yt-iframe-api";
+          s.src = "https://www.youtube.com/iframe_api";
+          document.head.appendChild(s);
+        }
+      });
+    }
+
+    async function playInNoCookieFallback(videoId, seekSec) {
+      usingFallbackPlayer = true;
+      deckA.classList.remove("is-active");
+      deckB.classList.remove("is-active");
+      deckA.pause();
+      deckB.pause();
+      ytFallbackContainer.classList.add("is-active");
+      engineBadge.textContent = "Engine: NoCookie Fallback";
+
+      await ensureYouTubeIframeAPI();
+      const startSeconds = Math.floor(seekSec);
+
+      if (ytPlayer && typeof ytPlayer.loadVideoById === "function") {
+        ytPlayer.loadVideoById({ videoId, startSeconds });
+        if (isMuted) ytPlayer.mute();
+        else ytPlayer.unMute();
+      } else {
+        ytFallbackContainer.innerHTML = `<div id="ytPlayerMount" style="width:100%;height:100%;"></div>`;
+        ytPlayer = new YT.Player("ytPlayerMount", {
+          host: "https://www.youtube-nocookie.com",
+          videoId,
+          playerVars: {
+            autoplay: 1,
+            controls: 0,
+            disablekb: 1,
+            modestbranding: 1,
+            rel: 0,
+            iv_load_policy: 3,
+            playsinline: 1,
+            start: startSeconds
+          },
+          events: {
+            onReady: (e) => {
+              if (isMuted) e.target.mute();
+              e.target.playVideo();
+            }
+          }
+        });
+      }
+      loadingOverlay.classList.add("hidden");
+    }
+
+    function updateNowPlayingUI(slot) {
+      overlayMovieName.textContent = slot.title;
+      nowTitle.textContent = slot.title;
+      nowSub.textContent = `Program: ${slot.blockTitle} • Duration: ${formatHMS(slot.durationSec)}`;
+      blockBadge.textContent = `Program: ${slot.blockTitle}`;
+      durationLabel.textContent = formatHMS(slot.durationSec);
+      broadcastWindowLabel.textContent = `${formatClock(slot.startTime)} - ${formatClock(slot.endTime)}`;
+    }
+
+    function renderScheduleUI() {
+      const now = Date.now();
+      const visible = timeline.filter((s) => s.endTime > now);
+      queueCount.textContent = `${visible.length} queued`;
+
+      scheduleList.innerHTML = visible
+        .slice(0, 25)
+        .map((slot) => {
+          const isLive = slot.startTime <= now && now < slot.endTime;
+          const timeText = isLive
+            ? `NOW • ${formatClock(slot.startTime)} - ${formatClock(slot.endTime)}`
+            : `${formatClock(slot.startTime)} • ${formatRelativeStart(slot.startTime, now)}`;
+
+          return `
+            <div class="schedule-item ${isLive ? "is-live" : ""}">
+              <img class="thumb" src="${escapeHtml(slot.thumbnail)}" alt="" loading="lazy" />
+              <div class="item-meta">
+                <div class="item-time">${timeText}</div>
+                <div class="item-title" title="${escapeHtml(slot.title)}">${escapeHtml(slot.title)}</div>
+                <div class="item-sub">${formatHMS(slot.durationSec)} • ${escapeHtml(slot.blockTitle)}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    async function playSlot(slot) {
+      if (!slot) return;
+      currentSlot = slot;
+      updateNowPlayingUI(slot);
+      renderScheduleUI();
+
+      const liveSeekSec = slot.initialOffset + Math.max(0, (Date.now() - slot.startTime) / 1000);
+
+      // Check if we already preloaded this exact slot into standbyDeck!
+      if (preloadedSlotId === slot.slotId && preloadedResolved) {
+        usingFallbackPlayer = false;
+        ytFallbackContainer.classList.remove("is-active");
+        if (ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
+
+        // Instant zero-delay swap!
+        const oldActive = activeDeck;
+        activeDeck = standbyDeck;
+        standbyDeck = oldActive;
+
+        activeDeck.muted = isMuted;
+        if (Number.isFinite(activeDeck.duration) && liveSeekSec < activeDeck.duration) {
+          activeDeck.currentTime = liveSeekSec;
+        }
+        activeDeck.classList.add("is-active");
+        standbyDeck.classList.remove("is-active");
+        standbyDeck.pause();
+        standbyDeck.muted = true;
+
+        activeDeck.play().catch(() => {});
+        engineBadge.textContent = `Engine: Ad-Free Proxy (Preloaded)`;
+        statusText.textContent = `Zero-delay transition via ${new URL(preloadedResolved.source).hostname}`;
+        loadingOverlay.classList.add("hidden");
+
+        preloadedSlotId = null;
+        preloadedResolved = null;
+        return;
+      }
+
+      loadingOverlay.classList.remove("hidden");
+      loadingText.textContent = `Resolving ad-free stream for "${slot.title}"...`;
+
+      const resolved = await resolveProxyStream(slot.videoId);
+      if (resolved) {
+        usingFallbackPlayer = false;
+        ytFallbackContainer.classList.remove("is-active");
+        if (ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
+
+        activeDeck.classList.add("is-active");
+        standbyDeck.classList.remove("is-active");
+        standbyDeck.pause();
+
+        await loadStreamIntoDeck(activeDeck, resolved, liveSeekSec, true);
+        engineBadge.textContent = `Engine: Ad-Free Proxy (${resolved.type.toUpperCase()})`;
+        statusText.textContent = `Streaming via ${new URL(resolved.source).hostname}`;
+        loadingOverlay.classList.add("hidden");
+      } else {
+        await playInNoCookieFallback(slot.videoId, liveSeekSec);
+        statusText.textContent = "Proxy unavailable — playing via YouTube NoCookie";
+      }
+    }
+
+    async function preloadNextSlotIfNeeded(nowMs) {
+      if (!currentSlot || isPreloading) return;
+      const preloadLeadMs = Number(channelData?.ProxyConfig?.preloadSec || 15) * 1000;
+      const remainingMs = currentSlot.endTime - nowMs;
+
+      if (remainingMs > preloadLeadMs) return;
+
+      const nextSlot = timeline.find((s) => s.startTime >= currentSlot.endTime - 500 && s.slotId !== currentSlot.slotId);
+      if (!nextSlot || preloadedSlotId === nextSlot.slotId) return;
+
+      isPreloading = true;
+      try {
+        statusText.textContent = `Preloading next: ${nextSlot.title}...`;
+        const resolved = await resolveProxyStream(nextSlot.videoId);
+        if (resolved) {
+          await loadStreamIntoDeck(standbyDeck, resolved, nextSlot.initialOffset, false);
+          preloadedSlotId = nextSlot.slotId;
+          preloadedResolved = resolved;
+          statusText.textContent = `Next video buffered & ready (0ms transition)`;
+        }
+      } catch (err) {
+        console.warn("Preload skipped:", err);
+      } finally {
+        isPreloading = false;
+      }
+    }
+
+    function startBroadcastClock() {
+      if (tickInterval) clearInterval(tickInterval);
+
+      tickInterval = setInterval(() => {
+        const now = Date.now();
+        nowClock.textContent = new Date(now).toLocaleTimeString();
+
+        if (!currentSlot) return;
+
+        // Extend timeline if queue gets low
+        const futureCount = timeline.filter((s) => s.endTime > now).length;
+        if (futureCount <= 2) {
+          timeline = generateTimeline(now);
+          renderScheduleUI();
+        }
+
+        if (now >= currentSlot.endTime) {
+          const next = timeline.find((s) => s.startTime <= now && now < s.endTime);
+          if (next) {
+            playSlot(next);
+          } else {
+            timeline = generateTimeline(now);
+            const first = timeline[0];
+            if (first) playSlot(first);
+          }
+          return;
+        }
+
+        const videoElapsed = currentSlot.initialOffset + Math.max(0, (now - currentSlot.startTime) / 1000);
+        const pct = Math.min(100, (videoElapsed / currentSlot.durationSec) * 100);
+        elapsedLabel.textContent = formatHMS(videoElapsed);
+        progressFill.style.width = `${pct.toFixed(2)}%`;
+
+        preloadNextSlotIfNeeded(now);
+      }, 500);
+    }
+
+    // ---------- Initialization ----------
+    async function initViewer() {
+      loadingOverlay.classList.remove("hidden");
+      loadingText.textContent = `Loading channel "${CHANNEL_ID}"...`;
+
+      try {
+        const snap = await getDoc(doc(db, "Digital-Feed", CHANNEL_ID));
+        if (!snap.exists()) {
+          loadingText.innerHTML = `Channel <strong>${escapeHtml(CHANNEL_ID)}</strong> not found. <br><br><a href="admin.html?c=${encodeURIComponent(CHANNEL_ID)}" style="color:#60a5fa;">Create it in admin.html</a>`;
+          return;
+        }
+
+        channelData = snap.data();
+        channelTitle.textContent = channelData.ChannelName || CHANNEL_ID;
+        if (channelData.Logo) {
+          topBrandLogo.src = channelData.Logo;
+          watermarkLogo.src = channelData.Logo;
+        }
+
+        timeline = generateTimeline(Date.now());
+        if (timeline.length === 0) {
+          loadingText.innerHTML = `No YouTube playlist videos configured for <strong>${escapeHtml(CHANNEL_ID)}</strong>. <br><br><a href="admin.html?c=${encodeURIComponent(CHANNEL_ID)}" style="color:#60a5fa;">Add Playlists in admin.html</a>`;
+          return;
+        }
+
+        const now = Date.now();
+        const liveSlot = timeline.find((s) => s.startTime <= now && now < s.endTime) || timeline[0];
+        await playSlot(liveSlot);
+        startBroadcastClock();
+      } catch (err) {
+        console.error(err);
+        loadingText.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    // ---------- Player Controls ----------
+    muteBtn.addEventListener("click", () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? "Unmute Audio" : "Mute Audio";
+      activeDeck.muted = isMuted;
+      if (ytPlayer) {
+        if (isMuted) ytPlayer.mute?.();
+        else ytPlayer.unMute?.();
+      }
+    });
+
+    syncBtn.addEventListener("click", () => {
+      if (!currentSlot) return;
+      const targetSec = currentSlot.initialOffset + Math.max(0, (Date.now() - currentSlot.startTime) / 1000);
+      if (usingFallbackPlayer && ytPlayer?.seekTo) {
+        ytPlayer.seekTo(targetSec, true);
+      } else if (Number.isFinite(activeDeck.duration) && targetSec < activeDeck.duration) {
+        activeDeck.currentTime = targetSec;
+        activeDeck.play().catch(() => {});
+      }
+    });
+
+    fullscreenBtn.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        videoWrap.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
+    initViewer();
+  </script>
+</body>
+</html>
